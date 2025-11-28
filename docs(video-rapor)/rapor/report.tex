@@ -1,0 +1,218 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{amsmath}
+\usepackage{enumitem}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue
+}
+
+\title{HW3 -- ERC-20 Token Development on Ethereum Testnet}
+\author{Cihan \textbf{[Surname]} \\ Student ID: \textbf{[ID]}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+
+The goal of this assignment is to implement an ERC-20 token on the Ethereum blockchain, deploy it to a test network, integrate it with a basic frontend application, and design an energy transfer scenario where producers and consumers exchange energy in return for tokens. The homework also requires preparing a short report and a demonstration of the system.
+
+In this work I implement a custom ERC-20 token called \textbf{CihanToken (CHN)}, deploy it to the Sepolia testnet, and build a simple energy sharing smart contract \texttt{EnergyShare} with a \texttt{transferEnergy} function. The frontend, implemented using React and Ethers.js, allows users to:
+\begin{itemize}[noitemsep]
+  \item Connect a MetaMask wallet on Sepolia,
+  \item View their CHN balance,
+  \item Transfer CHN between two accounts,
+  \item Perform an energy transfer by paying CHN to a producer.
+\end{itemize}
+Additionally, I implement the bonus task by extending the token contract with \texttt{mint} and \texttt{burn} functions.
+
+\section{Smart Contract Design}
+
+\subsection{CihanToken (ERC-20)}
+
+The main token contract is implemented using the OpenZeppelin ERC-20 base contract. The Solidity version used is 0.8.x and the token is defined as:
+\begin{itemize}[noitemsep]
+  \item \textbf{Name:} CihanToken
+  \item \textbf{Symbol:} CHN
+  \item \textbf{Decimals:} 18
+  \item \textbf{Initial supply:} $1{,}000{,}000$ CHN, minted to the deployer.
+\end{itemize}
+
+A simplified version of the constructor is:
+
+\begin{verbatim}
+contract CihanToken is ERC20 {
+    address public owner;
+
+    constructor(uint256 initialSupply)
+        ERC20("CihanToken", "CHN")
+    {
+        owner = msg.sender;
+        _mint(msg.sender, initialSupply * 10 ** decimals());
+    }
+}
+\end{verbatim}
+
+The contract is deployed to the Sepolia testnet using Remix and MetaMask. The deployer address becomes the owner and receives the entire initial supply.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figures/token_deploy.png}
+  \caption{Deployment of the CihanToken (CHN) contract on Sepolia using Remix and MetaMask.}
+  \label{fig:token-deploy}
+\end{figure}
+
+\subsection{EnergyShare Contract}
+
+To model the producer--consumer energy scenario, I implement a separate contract \texttt{EnergyShare}. This contract holds a reference to the CHN token via the \texttt{IERC20} interface and exposes a \texttt{transferEnergy} function.
+
+Key state variables:
+\begin{itemize}[noitemsep]
+  \item \texttt{IERC20 public token;} -- ERC-20 token used for payments (CihanToken).
+  \item \texttt{uint256 public pricePerUnit;} -- token price per one energy unit, in CHN (with 18 decimals).
+\end{itemize}
+
+The core logic of the energy transfer is:
+
+\begin{verbatim}
+function transferEnergy(address producer, uint256 energyAmount) external {
+    require(producer != address(0), "Invalid producer");
+    require(energyAmount > 0, "Energy must be > 0");
+
+    uint256 cost = energyAmount * pricePerUnit;
+
+    bool ok = token.transferFrom(msg.sender, producer, cost);
+    require(ok, "Token transfer failed");
+
+    emit EnergyTransferred(producer, msg.sender, energyAmount, cost);
+}
+\end{verbatim}
+
+Here, the caller \texttt{msg.sender} is the consumer, and \texttt{producer} is the address of the energy provider. Before calling \texttt{transferEnergy}, the consumer must call \texttt{approve} on the CHN token contract to allow \texttt{EnergyShare} to spend the required amount of tokens on their behalf.
+
+\section{Frontend Application}
+
+The frontend is built with React and Vite, and interacts with the contracts using Ethers.js. The main features are:
+
+\begin{itemize}[noitemsep]
+  \item \textbf{Wallet connection:} A ``Connect Wallet'' button uses \texttt{window.ethereum} and \texttt{BrowserProvider} to connect MetaMask on Sepolia.
+  \item \textbf{Balance display:} After connecting, the app reads the CHN balance via \texttt{balanceOf} and shows the current account balance.
+  \item \textbf{Token transfer:} A simple form allows the user to enter a recipient address and an amount of CHN, and calls \texttt{transfer} on the token contract.
+  \item \textbf{Energy transfer:} Another form accepts a producer address and an energy amount, calculates the cost as \texttt{energyAmount * pricePerUnit}, and then performs an \texttt{approve} + \texttt{transferEnergy} sequence from the UI.
+\end{itemize}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figures/frontend_ui.png}
+  \caption{React + Ethers.js frontend showing CHN balance, transfer form, and energy transfer form.}
+  \label{fig:frontend-ui}
+\end{figure}
+
+The contract addresses are passed to the frontend using Vite environment variables (\texttt{VITE\_TOKEN\_ADDRESS} and \texttt{VITE\_ENERGY\_SHARE\_ADDRESS}), which makes it easy to redeploy and update the addresses without changing the source code.
+
+\section{Testing and Results}
+
+\subsection{Token Transfers Between Two Wallets}
+
+To validate the ERC-20 token, I tested transfers between two separate Sepolia accounts (Account 1 and Account 2):
+
+\begin{enumerate}[noitemsep]
+  \item Account 1 deployed CihanToken and received the initial 1M CHN.
+  \item Using either Remix or the frontend, Account 1 transferred 100 CHN to Account 2.
+  \item The \texttt{balanceOf} function was used to verify that Account 1's balance decreased and Account 2's balance increased accordingly.
+\end{enumerate}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figures/token_transfer.png}
+  \caption{CHN transfer between two Sepolia accounts: balances before and after the transaction.}
+  \label{fig:token-transfer}
+\end{figure}
+
+\subsection{Energy Transfer Scenario}
+
+For the energy scenario, Account 1 plays the role of the producer, and Account 2 is the consumer. A fixed \texttt{pricePerUnit} is configured in the \texttt{EnergyShare} constructor (e.g., 10 CHN per energy unit).
+
+The flow is:
+
+\begin{enumerate}[noitemsep]
+  \item Account 2 calls \texttt{approve(EnergyShare, cost)} on the CHN token contract.
+  \item Account 2 calls \texttt{transferEnergy(producer, energyAmount)} on \texttt{EnergyShare}.
+  \item The contract computes \texttt{cost = energyAmount * pricePerUnit} and executes \texttt{transferFrom} from the consumer to the producer.
+\end{enumerate}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figures/energy_transfer.png}
+  \caption{Energy transfer transaction: consumer pays CHN to the producer via \texttt{transferEnergy}.}
+  \label{fig:energy-transfer}
+\end{figure}
+
+Transaction logs on Sepolia Etherscan and Remix logs confirm that the balances and emitted \texttt{EnergyTransferred} events are consistent with the expected behavior.
+
+\section{Bonus: Mint and Burn Functions}
+
+To complete the first bonus task, I extended the CihanToken contract with two additional functions:
+
+\begin{itemize}[noitemsep]
+  \item \texttt{mint(address to, uint256 amount)} -- can only be called by the contract owner.
+  \item \texttt{burn(uint256 amount)} -- can be called by any holder to burn their own tokens.
+\end{itemize}
+
+The implementation uses a simple \texttt{owner} state variable and an \texttt{onlyOwner} modifier:
+
+\begin{verbatim}
+modifier onlyOwner() {
+    require(msg.sender == owner, "Only owner can call");
+    _;
+}
+
+function mint(address to, uint256 amount) external onlyOwner {
+    _mint(to, amount);
+}
+
+function burn(uint256 amount) external {
+    _burn(msg.sender, amount);
+}
+\end{verbatim}
+
+I tested the bonus functionality as follows:
+
+\begin{enumerate}[noitemsep]
+  \item The owner minted 50 CHN to Account 2 and verified the new balance with \texttt{balanceOf}.
+  \item Account 2 then called \texttt{burn(10 * 10**18)} to burn 10 CHN.
+  \item After burning, Account 2's balance decreased by 10 CHN and the total supply was reduced accordingly.
+\end{enumerate}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.9\linewidth]{figures/mint_burn.png}
+  \caption{Bonus test: minting CHN to a secondary account and burning a portion of the balance.}
+  \label{fig:mint-burn}
+\end{figure}
+
+\section{Conclusion and Skills Learned}
+
+Through this assignment I implemented a complete ERC-20 based system on the Ethereum Sepolia testnet. I designed and deployed a custom token (CihanToken), implemented an energy sharing smart contract using \texttt{transferEnergy}, and built a React + Ethers.js frontend to interact with the contracts.
+
+The main skills gained include:
+
+\begin{itemize}[noitemsep]
+  \item Writing and extending ERC-20 smart contracts using Solidity and OpenZeppelin.
+  \item Deploying contracts to a public testnet with Remix and MetaMask.
+  \item Handling allowances, \texttt{approve} and \texttt{transferFrom} for delegated transfers.
+  \item Integrating a web frontend with Ethereum via Ethers.js and MetaMask.
+  \item Implementing and testing mint/burn mechanics and understanding their impact on total supply.
+\end{itemize}
+
+Overall, the project provided a practical end-to-end experience of smart contract development, deployment, testing, and user interface integration for a blockchain-based token and application.
+
+\end{document}
