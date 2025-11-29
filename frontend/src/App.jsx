@@ -20,6 +20,9 @@ const tokenAbi = [
   "function transfer(address to, uint256 amount) returns (bool)",
   "function approve(address spender, uint256 amount) returns (bool)",
   "function allowance(address owner, address spender) view returns (uint256)",
+
+  "function mint(address to, uint256 amount)",
+  "function burn(uint256 amount)",
 ];
 
 const energyShareAbi = [
