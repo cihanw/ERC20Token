@@ -1,2 +1,2 @@
 # ERC20Token
-testnet
+sepolia testnet
